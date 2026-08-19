@@ -105,26 +105,34 @@ QQ自带的扫描工具兼具扫描速度慢、扫描结果不全、删除文件
 下载最新Release发行版并运行。目前展示支支持Windows端，下载最新exe文件即可。
 
 ## 🚀 如何自行部署
-### ① 安装依赖:
-本程序依赖 Pillow 库来生成图片缩略图。请通过pip安装：
+
+本项目使用 [uv](https://docs.astral.sh/uv/) 管理依赖与虚拟环境。请先安装 uv（[官方安装指南](https://docs.astral.sh/uv/getting-started/installation/)）。
+
+### 创建虚拟环境并安装依赖：
+
+在项目根目录执行以下命令，uv 会根据 `pyproject.toml` 自动创建 `.venv` 虚拟环境并安装 Pillow 依赖（同时生成 `uv.lock` 锁文件以保证可复现）：
 
 ```
-pip install Pillow
-# 或者使用requestments.txt安装
-pip install -r requestments.txt
+uv sync
 ```
 
-### ② 运行程序:
-直接运行 qq_group_images_cleaner.py 文件:
+### 运行程序：
+
+直接运行 qq_group_images_cleaner.py 文件：
 
 ```
-python qq_group_images_cleaner.py
+uv run qq_group_images_cleaner.py
 ```
+
+> 亦可使用 `uv run python qq_group_images_cleaner.py`，两者等价。
 
 ## 📦 依赖
-Python 3.7+
 
-Pillow
+- Python 3.7+
+- [uv](https://docs.astral.sh/uv/)（依赖与虚拟环境管理）
+- Pillow（生成图片缩略图）
+
+依赖的完整定义见 `pyproject.toml`，锁定版本见 `uv.lock`。
 
 ## 🛠️ 代码结构
 ```

@@ -23,31 +23,32 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # 第二步：设置 Python 环境
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      # 第二步：安装 uv 并设置 Python 环境
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
         with:
           python-version: '3.9'
 
-      # 第三步：安装依赖
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install pyinstaller
+      # 第三步：安装依赖（基于 pyproject.toml + uv.lock）
+      - name: Install dependencies (uv sync)
+        run: uv sync
 
-      # 第四步：使用 PyInstaller 打包
+      # 第四步：安装 PyInstaller 打包工具
+      - name: Install PyInstaller
+        run: uv pip install pyinstaller
+
+      # 第五步：使用 PyInstaller 打包
       - name: Build executable with PyInstaller
         run: >
-          pyinstaller
+          uv run pyinstaller
           --noconfirm
           --onefile
           --windowed
           --name "QQ-Group-Images-Cleaner"
           --version-file version.txt
           qq_group_images_cleaner.py
-      
-      # 第五步：创建 Release 并上传打包好的文件
+
+      # 第六步：创建 Release 并上传打包好的文件
       - name: Create Release and Upload Asset
         uses: softprops/action-gh-release@v2
         with:

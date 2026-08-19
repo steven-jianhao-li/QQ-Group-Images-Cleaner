@@ -1,1 +1,27 @@
-lib/__pycache__
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+
+.venv/
+venv/
+env/
+
+.uv/
+
+# Dist
+dist/
+build/
+*.spec
+
+# cache
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# IDE
+.idea/
+.vscode/
