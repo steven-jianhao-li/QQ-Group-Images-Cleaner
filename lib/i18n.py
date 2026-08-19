@@ -42,6 +42,10 @@ I18N_STRINGS = {
         'context_delete': "删除",
         'context_open': "打开",
         'context_open_dir': "打开所在目录",
+        'context_delete_selected': "删除选中项 ({})",
+        'context_delete_month': "删除此月份：{}-{}（共 {} 个文件）",
+        'confirm_delete_month_msg': "确定要永久删除 {}-{} 的所有图片吗？\n共 {} 个文件。\n\n此操作无法撤销。",
+        'confirm_delete_selected_msg': "确定要永久删除选中的 {} 个文件吗？\n\n此操作无法撤销。",
         'prev_page': "上一页",
         'next_page': "下一页"
     },
@@ -87,6 +91,10 @@ I18N_STRINGS = {
         'context_delete': "Delete",
         'context_open': "Open",
         'context_open_dir': "Open Containing Folder",
+        'context_delete_selected': "Delete selected ({})",
+        'context_delete_month': "Delete this month: {}-{} ({} files)",
+        'confirm_delete_month_msg': "Are you sure you want to permanently delete all images of {}-{}?\n{} files in total.\n\nThis action CANNOT be undone.",
+        'confirm_delete_selected_msg': "Are you sure you want to permanently delete the {} selected file(s)?\n\nThis action CANNOT be undone.",
         'prev_page': "Prev",
         'next_page': "Next"
     }
