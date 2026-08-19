@@ -69,6 +69,10 @@ class QQCleanerApp:
         self.tree.grid(row=0, column=0, sticky=N+S+W+E)
         vsb.grid(row=0, column=1, sticky=N+S)
         self.tree.bind("<Double-1>", self.on_tree_double_click)
+        self.tree.bind("<Button-3>", self.on_tree_right_click)
+        self._context_month = None
+        self.tree_menu = Menu(self.root, tearoff=0)
+        self.tree_menu.add_command(label="", command=self.tree_delete_month)
         mid_frame.grid_rowconfigure(0, weight=1)
         mid_frame.grid_columnconfigure(0, weight=1)
 
@@ -296,6 +300,45 @@ class QQCleanerApp:
                     ThumbnailViewerWindow(self.root, self, paths, year, month)
             except (ValueError, IndexError):
                 print(f"Could not parse year/month from tags: {tags}")
+
+    def on_tree_right_click(self, event):
+        """Show context menu for a month node to delete the whole month."""
+        item_id = self.tree.identify_row(event.y)
+        if not item_id:
+            return
+        item = self.tree.item(item_id)
+        tags = item.get('tags')
+        if not tags or len(tags) != 2:
+            return
+        try:
+            year, month = int(tags[0]), int(tags[1])
+        except (ValueError, IndexError):
+            return
+        paths = self.file_data.get(year, {}).get(month, {}).get('paths', [])
+        if not paths:
+            return
+        self._context_month = (year, month)
+        self.tree_menu.entryconfig(0, label=self._('context_delete_month', year, f"{month:02d}", len(paths)))
+        self.tree_menu.tk_popup(event.x_root, event.y_root)
+
+    def tree_delete_month(self):
+        """Delete all images of the right-clicked month."""
+        if not self._context_month:
+            return
+        year, month = self._context_month
+        paths = self.file_data.get(year, {}).get(month, {}).get('paths', [])
+        if not paths:
+            return
+        if not messagebox.askyesno(
+            self._('confirm_delete_title'),
+            self._('confirm_delete_month_msg', year, f"{month:02d}", len(paths)),
+            parent=self.root
+        ):
+            return
+        self.scan_button.config(state='disabled')
+        self.delete_button.config(state='disabled')
+        self.status_label.config(text=self._('status_deleting', '0', len(paths)))
+        threading.Thread(target=self.delete_thread, args=(paths,), daemon=True).start()
 
     def start_delete(self):
         """Confirm and start the deletion process."""

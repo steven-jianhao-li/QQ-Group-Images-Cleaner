@@ -23,6 +23,10 @@ class ThumbnailViewerWindow:
         self.all_images = [] # Will store tuples of (path, size, mtime)
         self.photo_references = {} # path -> PhotoImage
         self.thumb_labels = {} # path -> Label widget
+        self.thumb_frames = {} # path -> Frame widget
+        self.selected_paths = set() # path -> selected on current page
+        self._drag_anchor = None
+        self._selection_box = None
         
         self.current_page = 1
         self.items_per_page = StringVar(value='20')
@@ -83,10 +87,15 @@ class ThumbnailViewerWindow:
 
         # --- Context Menu ---
         self.context_menu = Menu(self.top, tearoff=0)
-        self.context_menu.add_command(label=self.app._('context_delete'), command=self.delete_image)
-        self.context_menu.add_command(label=self.app._('context_open'), command=self.open_image)
-        self.context_menu.add_command(label=self.app._('context_open_dir'), command=self.open_image_directory)
+        # Menu entries are rebuilt on each popup to reflect selection state.
         self.clicked_image_path = None
+
+        # --- Keyboard Delete ---
+        self.top.bind("<Delete>", lambda e: self.delete_selected())
+        # --- Box Selection ---
+        self.scrollable_frame.bind("<Button-1>", self._start_selection)
+        self.scrollable_frame.bind_all("<B1-Motion>", self._update_selection)
+        self.scrollable_frame.bind_all("<ButtonRelease-1>", self._end_selection)
 
     def _on_mousewheel(self, event):
         """Handle mouse wheel scrolling on the canvas."""
@@ -191,6 +200,10 @@ class ThumbnailViewerWindow:
         """Place loaded thumbnails onto the canvas in a fixed grid."""
         for widget in self.scrollable_frame.winfo_children():
             widget.destroy()
+        self.thumb_labels.clear()
+        self.thumb_frames.clear()
+        self._clear_all_selection()
+        self._clear_selection_box()
 
         for i, data in enumerate(image_data):
             path = data['path']
@@ -200,16 +213,19 @@ class ThumbnailViewerWindow:
             
             row, col = divmod(i, self.columns)
             
-            frame = Frame(self.scrollable_frame, width=170, height=170)
+            frame = Frame(self.scrollable_frame, width=170, height=170, highlightthickness=2, highlightbackground='#f0f0f0')
             frame.grid(row=row, column=col, padx=5, pady=5, sticky='nsew')
             frame.grid_propagate(False)
+            self.thumb_frames[path] = frame
             
             label = Label(frame, image=photo)
             label.pack(expand=True)
             self.thumb_labels[path] = label
 
             label.bind("<Button-3>", lambda e, p=path: self.show_context_menu(e, p))
+            label.bind("<Button-1>", lambda e, p=path: self._start_selection(e, p))
             ToolTip(label, os.path.basename(path))
+            frame.configure(highlightbackground='#f0f0f0', highlightcolor='#f0f0f0')
 
         for col_index in range(self.columns):
             self.scrollable_frame.grid_columnconfigure(col_index, weight=1)
@@ -229,7 +245,118 @@ class ThumbnailViewerWindow:
 
     def show_context_menu(self, event, path):
         self.clicked_image_path = path
-        self.context_menu.post(event.x_root, event.y_root)
+        self.context_menu.delete(0, 'end')
+        if self.selected_paths:
+            self.context_menu.add_command(
+                label=self.app._('context_delete_selected', len(self.selected_paths)),
+                command=self.delete_selected)
+            self.context_menu.add_separator()
+        self.context_menu.add_command(label=self.app._('context_delete'), command=self.delete_image)
+        self.context_menu.add_command(label=self.app._('context_open'), command=self.open_image)
+        self.context_menu.add_command(label=self.app._('context_open_dir'), command=self.open_image_directory)
+        self.context_menu.tk_popup(event.x_root, event.y_root)
+
+    def _start_selection(self, event, path=None):
+        """Begin a box selection (drag) or single-image click selection."""
+        self._drag_anchor = (event.x_root, event.y_root)
+        if path is not None:
+            self._apply_selection(path)
+
+    def _update_selection(self, event):
+        """Track the drag rectangle, highlight currently boxed images."""
+        if not self._drag_anchor:
+            return
+        x2, y2 = event.x_root, event.y_root
+        if abs(x2 - self._drag_anchor[0]) < 3 and abs(y2 - self._drag_anchor[1]) < 3:
+            return
+        x1, y1 = self._drag_anchor
+        left, top = min(x1, x2), min(y1, y2)
+        right, bottom = max(x1, x2), max(y1, y2)
+        self._draw_selection_box(left, top, right, bottom)
+        self._highlight_intersecting(left, top, right, bottom)
+
+    def _end_selection(self, event):
+        """Finalize box selection; remove the temporary rectangle."""
+        self._drag_anchor = None
+        self._clear_selection_box()
+
+    def _draw_selection_box(self, left, top, right, bottom):
+        """Draw (or move) the rubber-band rectangle on the canvas."""
+        c = self.canvas
+        x1, y1 = c.canvasx(left - c.winfo_rootx()), c.canvasy(top - c.winfo_rooty())
+        x2, y2 = c.canvasx(right - c.winfo_rootx()), c.canvasy(bottom - c.winfo_rooty())
+        if self._selection_box is None:
+            self._selection_box = c.create_rectangle(x1, y1, x2, y2, outline='#3b82f6', width=1)
+        c.coords(self._selection_box, x1, y1, x2, y2)
+
+    def _clear_selection_box(self):
+        if self._selection_box is not None:
+            self.canvas.delete(self._selection_box)
+            self._selection_box = None
+
+    def _highlight_intersecting(self, left, top, right, bottom):
+        """Select images whose frames intersect the selection rectangle."""
+        for path in list(self.selected_paths):
+            self._clear_selection_style(path)
+        self.selected_paths.clear()
+        for path, frame in self.thumb_frames.items():
+            fx1 = frame.winfo_rootx()
+            fy1 = frame.winfo_rooty()
+            fx2 = fx1 + frame.winfo_width()
+            fy2 = fy1 + frame.winfo_height()
+            if not (fx2 < left or fx1 > right or fy2 < top or fy1 > bottom):
+                self.selected_paths.add(path)
+                self._apply_selection_style(path)
+
+    def _apply_selection(self, path):
+        """Toggle selection of a single image (empty box selection)."""
+        if path in self.selected_paths:
+            self.selected_paths.discard(path)
+            self._clear_selection_style(path)
+        else:
+            self.selected_paths.add(path)
+            self._apply_selection_style(path)
+
+    def _apply_selection_style(self, path):
+        frame = self.thumb_frames.get(path)
+        if frame:
+            frame.configure(highlightbackground='#3b82f6', highlightcolor='#3b82f6')
+
+    def _clear_selection_style(self, path):
+        frame = self.thumb_frames.get(path)
+        if frame:
+            frame.configure(highlightbackground='#f0f0f0')
+
+    def _clear_all_selection(self):
+        for path in list(self.selected_paths):
+            self._clear_selection_style(path)
+        self.selected_paths.clear()
+
+    def delete_selected(self):
+        """Delete all currently selected images."""
+        paths = list(self.selected_paths)
+        if not paths:
+            return
+        if not messagebox.askyesno(self.app._('confirm_delete_title'),
+                                   self.app._('confirm_delete_selected_msg', len(paths)),
+                                   parent=self.top):
+            return
+        failed = []
+        for path in paths:
+            try:
+                os.remove(path)
+                self.app.file_data[self.year][self.month]['paths'].remove(path)
+            except Exception:
+                failed.append(path)
+        self._clear_all_selection()
+        self.all_images = [img for img in self.all_images if img['path'] not in paths or img['path'] in failed]
+        self.images_on_page = [img for img in self.images_on_page if img['path'] not in paths or img['path'] in failed]
+        if failed:
+            messagebox.showerror(self.app._('error_title'),
+                                 f"{len(failed)} 个文件删除失败，可能正被占用。",
+                                 parent=self.top)
+        self.populate_thumbnails(self.images_on_page)
+        self.update_page_controls()
 
     def delete_image(self):
         path = self.clicked_image_path
